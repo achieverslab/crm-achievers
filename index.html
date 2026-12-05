@@ -259,6 +259,7 @@ a.agendar{font-size:13px;font-weight:600;margin-left:6px;white-space:nowrap}
       <button data-v="inicio" class="on">Inicio</button>
       <button data-v="empresas">Empresas</button>
       <button data-v="contactos">Contactos directos</button>
+      <button data-v="socios">Posibles integrantes</button>
       <button data-v="agenda">Agenda</button>
       <button data-v="ajustes">Ajustes</button>
     </nav>
@@ -291,6 +292,9 @@ const FORMATOS = ['JAM Lite','JAM Clásico','JAM Insider','JAM Vivo (Laboratorio
 const GCLIENT = '483228929386-vf11ooal6gcdfqb1f6135cca1o3n4p23.apps.googleusercontent.com';
 const ESTADOS_C = ['Por contactar','Conectado en LinkedIn','Contactado','En conversación','Reunión agendada','Aliado','Pausado'];
 const PRIOR = ['Crítica','Alta','Media','Baja'];
+// Posibles integrantes de Achievers Lab (co-founders / socios): son contactos con grupo = 'socio'.
+const ESTADOS_S = ['Por contactar','Contactado','En conversación','Reunión / entrevista','Proyecto de prueba','Se une a Achievers','Pausado','Descartado'];
+const esSocio = r => r.datos.grupo === 'socio';
 const CICLOS = ['Compra','Recompra','Prospección','Reactivar','Base fría','Cerrado'];
 const EQUIPO = ['Daniel','Cristian','Sebastián','Andrea','Luis Carlos','Andrés'];
 const resps = d => Array.isArray(d.responsables) ? d.responsables.filter(Boolean) : String(d.responsable || '').split(/\s*,\s*/).filter(Boolean);
@@ -300,7 +304,7 @@ const PRODUCTOS = ['JAM Lite','JAM Clásico','JAM Insider','Laboratorio Vivo','F
 const COL_ETAPA = {Lead:'#94A3B8',Contactado:'#60A5FA',Reunión:'#3B82F6',Propuesta:'#F59E0B',Negociación:'#F97316',Ganado:'#16A34A',Perdido:'#DC2626',Pausado:'#9CA3AF'};
 
 let token = null, regs = [], vistaAct = 'inicio', fichaId = null;
-const est = { emp: { ciclo:'activas', q:'', prior:'', etapa:'', resp:'', vista:'tabla', orden:'prior' }, con: { q:'', estado:'', prior:'', vista:'tabla' }, ag: { tipo:'', sem:0 }, ini: { k:'activas', q:'' } };
+const est = { emp: { ciclo:'activas', q:'', prior:'', etapa:'', resp:'', vista:'tabla', orden:'prior' }, con: { q:'', estado:'', prior:'', vista:'tabla' }, soc: { q:'', estado:'', prior:'', vista:'tabla' }, ag: { tipo:'', sem:0 }, ini: { k:'activas', q:'' } };
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -590,7 +594,7 @@ function pintar(){
   if (GC.cargado) gcIndexar();
   if (!$('#pMenu').hidden) pintarPerfil();
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === vistaAct));
-  ({ inicio:vInicio, empresas:vEmpresas, contactos:vContactos, agenda:vAgenda, ajustes:vAjustes })[vistaAct]();
+  ({ inicio:vInicio, empresas:vEmpresas, contactos:vContactos, socios:vSocios, agenda:vAgenda, ajustes:vAjustes })[vistaAct]();
   $('#fab').hidden = vistaAct === 'ajustes';
 }
 $('#tabs').onclick = e => { const b = e.target.closest('button'); if (!b) return; vistaAct = b.dataset.v; pintar(); window.scrollTo(0,0); };
@@ -606,7 +610,8 @@ function vInicio(){
   const h = hoyISO(), fi = est.ini;
   const activas = deTipo('empresa').filter(esActiva).sort((a,b) => ordPr(a.datos.prioridad) - ordPr(b.datos.prioridad) || a.datos.nombre.localeCompare(b.datos.nombre));
   const acts = deTipo('actividad').filter(a => !a.datos.hecho);
-  const conv = deTipo('contacto').filter(r => ['En conversación','Reunión agendada'].includes(r.datos.estado)).sort((a,b) => a.datos.nombre.localeCompare(b.datos.nombre));
+  const conv = deTipo('contacto').filter(r => !esSocio(r) && ['En conversación','Reunión agendada'].includes(r.datos.estado)).sort((a,b) => a.datos.nombre.localeCompare(b.datos.nombre));
+  const socios = deTipo('contacto').filter(r => esSocio(r) && !['Descartado','Pausado','Se une a Achievers'].includes(r.datos.estado)).sort((a,b) => ESTADOS_S.indexOf(b.datos.estado) - ESTADOS_S.indexOf(a.datos.estado) || a.datos.nombre.localeCompare(b.datos.nombre));
   const porActualizar = activas.filter(r => alertaPaso(r));
   const porAgendar = GC.cargado ? activas.filter(r => !proxEv(r.id) && !hoyEv(r.id) && !alertaPaso(r) && !String(r.datos.proximo_paso||'').startsWith(SIN_PROX) && (r.datos.proximo_paso || r.datos.proxima_fecha)) : [];
   const criticas = deTipo('empresa').filter(r => r.datos.prioridad === 'Crítica').sort((a,b)=>(a.datos.proxima_fecha||'9').localeCompare(b.datos.proxima_fecha||'9'));
@@ -620,6 +625,7 @@ function vInicio(){
   const detalles = {
     activas: ['Cuentas activas', activas.map(filaEmpCorta).join('') || '<div class="vacio">No hay cuentas activas.</div>'],
     conv: ['Contactos en conversación', conv.map(r => `<div class="item" data-id="${r.id}"><div class="it"><b>${esc(r.datos.nombre)}</b><div class="fila" style="gap:6px;margin-top:4px">${chip(r.datos.estado)}${chip(r.datos.prioridad,'pr')}</div>${r.datos.proximo_paso?`<span>${esc(r.datos.proximo_paso)}</span>`:''}</div></div>`).join('') || '<div class="vacio">Ningún contacto en conversación.</div>'],
+    socios: ['Posibles integrantes de Achievers (co-founders)', socios.map(r => `<div class="item" data-id="${r.id}"><div class="it"><b>${esc(r.datos.nombre)}</b><div class="fila" style="gap:6px;margin-top:4px">${chip(r.datos.estado)}${chip(r.datos.prioridad,'pr')}${r.datos.rol?`<span style="color:var(--ink3);font-size:13px">${esc(r.datos.rol)}</span>`:''}</div>${r.datos.proximo_paso?`<span>${esc(r.datos.proximo_paso)}</span>`:''}</div></div>`).join('') || '<div class="vacio">Aún no hay posibles integrantes. Agrégalos en la pestaña «Posibles integrantes».</div>'],
     semana: ['Reuniones de esta semana', semanaCal(lunesDe(h), false)],
     actualizar: ['Próximos pasos por actualizar', porActualizar.map(filaEmpCorta).join('') || '<div class="vacio">Todo al día.</div>'],
     agendar: ['Por agendar en Google Calendar', porAgendar.map(filaEmpCorta).join('') || '<div class="vacio">Todo lo que tiene próximo paso ya está en Calendar.</div>']
@@ -631,6 +637,7 @@ function vInicio(){
     <div class="kpis">
       ${kpi('activas','Cuentas activas',activas.length,'en compra o recompra')}
       ${kpi('conv','Contactos en conversación',conv.length,'en conversación o con reunión')}
+      ${kpi('socios','Posibles integrantes',socios.length,'co-founders / socios en proceso')}
       ${GC.cargado ? kpi('semana','Reuniones esta semana',semana.length,'en el calendario de Achievers Lab') : ''}
       ${kpi('actualizar','Por actualizar',porActualizar.length,'próximos pasos que ya pasaron', porActualizar.length ? 'var(--rojo)' : '')}
       ${GC.cargado ? kpi('agendar','Por agendar en Calendar',porAgendar.length,'cuentas activas sin reunión en Calendar', porAgendar.length ? '#B45309' : '') : ''}
@@ -755,7 +762,7 @@ function kanban(l, columnas, campo, tarjeta){
     ${cs.slice(0,150).map(r => `<div class="tar" draggable="true" data-id="${r.id}">${tarjeta(r.datos, r)}</div>`).join('')}${cs.length>150?`<div class="vacio">+${cs.length-150} más (usa filtros)</div>`:''}</div>`; }).join('')}</div>`;
 }
 function enlazarLista(cual){
-  const f = cual === 'emp' ? est.emp : est.con, re = cual === 'emp' ? vEmpresas : vContactos;
+  const f = est[cual], re = { emp: vEmpresas, con: vContactos, soc: vSocios }[cual];
   $('#vista').querySelectorAll('[data-vv]').forEach(b => b.onclick = () => { f.vista = b.dataset.vv; re(); });
   $('#vista').querySelectorAll('[data-c]').forEach(b => b.onclick = () => { f.ciclo = b.dataset.c; re(); });
   const q = $('#q'); q.oninput = () => { f.q = q.value; clearTimeout(q._t); q._t = setTimeout(() => { re(); const n = $('#q'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 250); };
@@ -781,13 +788,13 @@ function enlazarLista(cual){
 /* ----- Contactos ----- */
 function vContactos(){
   const f = est.con, q = f.q.toLowerCase().trim();
-  const l = deTipo('contacto').filter(r => (!f.estado || r.datos.estado === f.estado) && (!f.prior || r.datos.prioridad === f.prior) && (!q || JSON.stringify(r.datos).toLowerCase().includes(q)))
+  const l = deTipo('contacto').filter(r => !esSocio(r) && (!f.estado || r.datos.estado === f.estado) && (!f.prior || r.datos.prioridad === f.prior) && (!q || JSON.stringify(r.datos).toLowerCase().includes(q)))
     .sort((a,b) => ESTADOS_C.indexOf(b.datos.estado) - ESTADOS_C.indexOf(a.datos.estado) || ordPr(a.datos.prioridad) - ordPr(b.datos.prioridad) || a.datos.nombre.localeCompare(b.datos.nombre));
   $('#vista').innerHTML = `
     <div class="fila"><h2 class="t esp">Contactos directos</h2>
       <div class="vista"><button data-vv="tabla" class="${f.vista==='tabla'?'on':''}">Tabla</button><button data-vv="embudo" class="${f.vista==='embudo'?'on':''}">Embudo</button></div></div>
     <p class="sub">Amigos y red de Luis Carlos: a quién ya contactamos, con quién hay conversación y la siguiente reunión.</p>
-    <div class="filtros">${['',...ESTADOS_C].map(s => `<button class="pill ${f.estado===s?'on':''}" data-es="${esc(s)}">${s||'Todos'}<em>${s?deTipo('contacto').filter(r=>r.datos.estado===s).length:deTipo('contacto').length}</em></button>`).join('')}</div>
+    <div class="filtros">${['',...ESTADOS_C].map(s => `<button class="pill ${f.estado===s?'on':''}" data-es="${esc(s)}">${s||'Todos'}<em>${s?deTipo('contacto').filter(r=>!esSocio(r)&&r.datos.estado===s).length:deTipo('contacto').filter(r=>!esSocio(r)).length}</em></button>`).join('')}</div>
     <div class="fila" style="margin-bottom:14px"><input class="in busca" id="q" placeholder="Buscar nombre, empresa, referente…" value="${esc(f.q)}">
       <select class="in" id="fr"><option value="">Todo responsable</option>${[...new Set([...EQUIPO, ...todas.flatMap(r => resps(r.datos))])].map(p=>`<option ${f.resp===p?'selected':''}>${esc(p)}</option>`).join('')}</select>
       <select class="in" id="fp"><option value="">Toda prioridad</option>${PRIOR.map(p=>`<option ${f.prior===p?'selected':''}>${p}</option>`).join('')}</select><span class="esp"></span><b>${l.length}</b>&nbsp;contactos</div>
@@ -798,6 +805,27 @@ function vContactos(){
       <td data-l="Referente">${esc(d.referente||'')}</td><td data-l="Canal">${esc(d.canal||'')}</td><td class="np" data-l="Próximo paso">${esc(d.proximo_paso||'')}</td><td data-l="Fecha">${p?fDia(p.datos.fecha):d.proxima_fecha?fDia(d.proxima_fecha):''}</td></tr>`; }).join('')}</tbody></table></div>`);
   $('#vista').querySelectorAll('[data-es]').forEach(b => b.onclick = () => { f.estado = b.dataset.es; vContactos(); });
   enlazarLista('con');
+}
+
+/* ----- Posibles integrantes (co-founders / socios de Achievers) ----- */
+function vSocios(){
+  const f = est.soc, q = f.q.toLowerCase().trim(), base = deTipo('contacto').filter(esSocio);
+  const l = base.filter(r => (!f.estado || r.datos.estado === f.estado) && (!f.prior || r.datos.prioridad === f.prior) && (!q || JSON.stringify(r.datos).toLowerCase().includes(q)))
+    .sort((a,b) => ESTADOS_S.indexOf(b.datos.estado) - ESTADOS_S.indexOf(a.datos.estado) || ordPr(a.datos.prioridad) - ordPr(b.datos.prioridad) || a.datos.nombre.localeCompare(b.datos.nombre));
+  $('#vista').innerHTML = `
+    <div class="fila"><h2 class="t esp">Posibles integrantes</h2>
+      <div class="vista"><button data-vv="tabla" class="${f.vista==='tabla'?'on':''}">Tabla</button><button data-vv="embudo" class="${f.vista==='embudo'?'on':''}">Embudo</button></div></div>
+    <p class="sub">Personas que podrían entrar a Achievers Lab como co-founders o socios. No son clientes: aquí se sigue la conversación para sumarlos al equipo.</p>
+    <div class="filtros">${['',...ESTADOS_S].map(s => `<button class="pill ${f.estado===s?'on':''}" data-es="${esc(s)}">${s||'Todos'}<em>${s?base.filter(r=>r.datos.estado===s).length:base.length}</em></button>`).join('')}</div>
+    <div class="fila" style="margin-bottom:14px"><input class="in busca" id="q" placeholder="Buscar nombre, rol, empresa, referente…" value="${esc(f.q)}">
+      <select class="in" id="fp"><option value="">Toda prioridad</option>${PRIOR.map(p=>`<option ${f.prior===p?'selected':''}>${p}</option>`).join('')}</select><span class="esp"></span><b>${l.length}</b>&nbsp;personas</div>
+    <div id="cuerpo"></div>`;
+  $('#cuerpo').innerHTML = f.vista === 'embudo' ? kanban(l, ESTADOS_S, 'estado', d => `<b>${esc(d.nombre)}</b><div class="fila">${chip(d.prioridad,'pr')}</div><p>${esc(d.rol||d.perfil||'')}</p>`) :
+    (!l.length ? '<div class="panel vacio">Aún no hay posibles integrantes con esos filtros. Usa «+ Nuevo» para agregar uno.</div>' : `<div class="tabwrap"><table class="tabla"><thead><tr><th>Nombre</th><th>Estado</th><th>Prioridad</th><th>Rol que cubriría</th><th>Referente</th><th>Próximo paso</th><th>Fecha</th></tr></thead><tbody>${l.map(r => { const d = r.datos; const p = proxAct(r.id); return `
+      <tr data-id="${r.id}"><td><b>${esc(d.nombre)}</b><br><span style="color:var(--ink3);font-size:13px">${esc(d.perfil||'')}</span></td><td data-l="Estado">${chip(d.estado)}</td><td data-l="Prioridad">${chip(d.prioridad,'pr')}</td>
+      <td data-l="Rol">${esc(d.rol||'')}</td><td data-l="Referente">${esc(d.referente||'')}</td><td class="np" data-l="Próximo paso">${esc(d.proximo_paso||'')}</td><td data-l="Fecha">${p?fDia(p.datos.fecha):d.proxima_fecha?fDia(d.proxima_fecha):''}</td></tr>`; }).join('')}</tbody></table></div>`);
+  $('#vista').querySelectorAll('[data-es]').forEach(b => b.onclick = () => { f.estado = b.dataset.es; vSocios(); });
+  enlazarLista('soc');
 }
 
 /* ----- Agenda ----- */
@@ -861,12 +889,22 @@ function campo(k, t, v, tipo, ops, w){
 }
 function abrir(id, nuevoTipo){
   let r = id ? porId(id) : null;
+  if (!r && nuevoTipo === 'socio') r = { id: nid('s'), tipo: 'contacto', datos: { grupo:'socio', estado:'Por contactar', prioridad:'Media', responsable:'' }, nuevo:true };
   if (!r) r = { id: nid(nuevoTipo === 'contacto' ? 'c' : 'e'), tipo: nuevoTipo, datos: nuevoTipo === 'contacto' ? { estado:'Por contactar', prioridad:'Media', responsable:'' } : { etapa:'Lead', prioridad:'Media', ciclo:'Compra', responsable:'', responsables:[] }, nuevo:true };
   fichaId = r.id; const d = r.datos, emp = r.tipo === 'empresa';
   const fmts = Array.isArray(d.formatos) ? d.formatos : [];
   const ofrece = [d.descripcion, d.producto && !(d.descripcion||'').includes(d.producto) ? d.producto : ''].filter(Boolean).join('\n');
   const notas = [d.notas, d.historial ? 'Historial:\n' + d.historial : ''].filter(Boolean).join('\n\n');
-  const campos = emp ? [
+  const soc = !emp && d.grupo === 'socio';
+  const campos = soc ? [
+    campo('nombre','Nombre',d.nombre,'text',null,'w'),
+    campo('estado','Estado',d.estado,'sel',ESTADOS_S.includes(d.estado)||!d.estado?ESTADOS_S:[...ESTADOS_S,d.estado]), campo('prioridad','Prioridad',d.prioridad,'sel',PRIOR),
+    campo('rol','Rol que cubriría en Achievers',d.rol,'text',null,'w'), campo('perfil','A qué se dedica hoy (cargo / empresa)',d.perfil,'text',null,'w'),
+    campo('linkedin','LinkedIn',d.linkedin,'url'), campo('referente','Quién lo refiere',d.referente),
+    campo('telefono','Teléfono',d.telefono,'tel'), campo('correo','Correo',d.correo,'email'),
+    campo('responsable','Quién lo lleva',d.responsable), campo('proxima_fecha','Fecha del próximo paso',d.proxima_fecha,'date'),
+    campo('enfoque','Por qué encaja en Achievers',d.enfoque,'area'), campo('proximo_paso','Próximo paso',d.proximo_paso,'area'), campo('notas','Notas',d.notas,'area')
+  ] : emp ? [
     campo('nombre','Nombre de la empresa',d.nombre,'text',null,'w'),
     campo('etapa','Etapa',d.etapa,'sel',ETAPAS.includes(d.etapa)||!d.etapa?ETAPAS:[...ETAPAS,d.etapa]), campo('prioridad','Prioridad',d.prioridad,'sel',PRIOR),
     campo('ciclo','Estado',d.ciclo,'sel',CICLOS.includes(d.ciclo)||!d.ciclo?CICLOS:[...CICLOS,d.ciclo]),
@@ -889,7 +927,7 @@ function abrir(id, nuevoTipo){
   ];
   const acts = r.nuevo ? [] : actsDe(r.id);
   const f = $('#ficha');
-  f.innerHTML = `<div class="cab"><h3>${esc(d.nombre || (emp ? 'Nueva empresa' : 'Nuevo contacto'))}</h3>${emp?chip(d.etapa):chip(d.estado)}<button class="btn" id="cerrar" aria-label="Cerrar">✕</button></div>
+  f.innerHTML = `<div class="cab"><h3>${esc(d.nombre || (emp ? 'Nueva empresa' : soc ? 'Nuevo posible integrante' : 'Nuevo contacto'))}</h3>${emp?chip(d.etapa):chip(d.estado)}<button class="btn" id="cerrar" aria-label="Cerrar">✕</button></div>
    <div class="cuerpo"><div class="form">${campos.join('')}</div>
    ${r.nuevo ? '' : `<div class="sec">🗓️ Reuniones, tareas y notas</div>
    <div class="nueva"><div class="form">${campo('n_tipo','Tipo','Reunión','sel',TIPOS)}${campo('n_fecha','Fecha',hoyISO(),'date')}${campo('n_hora','Hora','', 'time')}
@@ -962,6 +1000,7 @@ function abrirAct(id, nueva){
 }
 $('#fab').onclick = () => {
   if (vistaAct === 'contactos') abrir(null, 'contacto');
+  else if (vistaAct === 'socios') abrir(null, 'socio');
   else if (vistaAct === 'agenda' || vistaAct === 'inicio') abrirAct(null, true);
   else abrir(null, 'empresa');
 };
