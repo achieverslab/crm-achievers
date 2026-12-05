@@ -924,7 +924,9 @@ function abrir(id, nuevoTipo){
     campo('contactos','Contactos clave',d.contactos,'text',null,'w'),
     campo('proximo_paso','Próximo paso',d.proximo_paso,'area'),
     campo('faltantes','⚠️ Falta información (qué falta enviar al cliente o anotar aquí)',d.faltantes,'area'),
-    `<div class="w"><label class="l">📍 Historial del proceso <span style="font-weight:400;color:var(--ink3)">(fechas; el lector de correos llena las vacías)</span></label></div>`,
+    `<div class="w"><label class="l">📍 Historial del proceso${d.ciclo_num > 1 ? ` · ciclo ${esc(d.ciclo_num)} (recompra)` : ''} <span style="font-weight:400;color:var(--ink3)">(fechas; el lector de correos llena las vacías)</span></label>
+      ${(Array.isArray(d.ciclos_anteriores) ? d.ciclos_anteriores : []).map(c => `<div class="calinfo" style="margin-top:6px">🔁 <b>Ciclo ${esc(c.num)}</b> (cerrado ${fDia(c.cerrado)}): ${HITOS.filter(([k]) => c[k]).map(([k,t]) => `${t} ${fDia(c[k])}`).join(' · ') || 'sin fechas'}${c.propuesta_estado ? ' · Propuesta: ' + esc(c.propuesta_estado) : ''}</div>`).join('')}
+      ${r.nuevo ? '' : `<button type="button" class="btn mini" id="nuevoCiclo" style="margin-top:6px">🔁 Empezar ciclo nuevo (recompra)</button>`}</div>`,
     ...HITOS.map(([k,t]) => campo(k,t,d[k],'date')),
     campo('propuesta_estado','Propuesta',d.propuesta_estado,'sel',PROP_ESTADOS),
     campo('descripcion','Qué se le ofrece',ofrece,'area'), campo('notas','Notas',notas,'area')
@@ -962,7 +964,18 @@ function abrir(id, nuevoTipo){
       if (v === '__otro') { v = (prompt('Nombre del responsable') || '').trim(); }
       if (v && !leeResp().includes(v)) pintaResp([...leeResp(), v]); };
   }
-  if ($('#fFmt')) $('#fFmt').onchange = () => { $('#fFmtOtro').hidden = !f.querySelector('#fFmt input[value="Otro"]').checked; };
+  if ($('#nuevoCiclo')) $('#nuevoCiclo').onclick = async () => {
+    if (!HITOS.some(([k]) => d[k]) && !d.propuesta_estado) return toast('Este ciclo aún no tiene fechas');
+    if (!confirm('¿Cerrar el ciclo actual de «' + d.nombre + '» y empezar uno nuevo? Las fechas actuales quedan guardadas en «Ciclo anterior».')) return;
+    const n = Number(d.ciclo_num) || 1, viejo = { num: n, cerrado: hoyISO() };
+    HITOS.forEach(([k]) => { if (d[k]) viejo[k] = d[k]; }); if (d.propuesta_estado) viejo.propuesta_estado = d.propuesta_estado;
+    const nd = { ...d, ciclos_anteriores: [...(Array.isArray(d.ciclos_anteriores) ? d.ciclos_anteriores : []), viejo], ciclo_num: n + 1, propuesta_estado: '' };
+    HITOS.forEach(([k]) => delete nd[k]);
+    try { await guardar({ id: r.id, tipo: r.tipo, datos: nd });
+      await guardar({ id: nid('a'), tipo:'actividad', datos:{ ref:r.id, tipo:'Nota', titulo:`🔁 Empieza el ciclo ${n + 1} (recompra)`, fecha:hoyISO(), hecho:true } });
+      toast('Ciclo nuevo'); abrir(r.id); } catch {}
+  };
+  if ($('#fFmt')) $('#fFmt').onchange =() => { $('#fFmtOtro').hidden = !f.querySelector('#fFmt input[value="Otro"]').checked; };
   $('#guardarF').onclick = async () => {
     const nd = { ...d }; f.querySelectorAll('.form [data-k]').forEach(el => { if (el.dataset.k.startsWith('n_')) return; nd[el.dataset.k] = el.type === 'number' ? (el.value === '' ? null : Number(el.value)) : el.value.trim(); }); delete nd.valor; delete nd.valor_nota;
     if (emp) {
