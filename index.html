@@ -288,6 +288,7 @@ if (sb) sb.auth.onAuthStateChange((ev, s) => { jwt = s ? s.access_token : null; 
 
 // Etapa = en qué va la conversación. Base fría, cerrado o reactivar van en «Estado» (antes «Tiempo»).
 const ETAPAS = ['Lead','Contactado','Reunión','Propuesta','Negociación','Ganado'];
+const ETAPAS_SEL = [...ETAPAS, 'Perdido', 'Pausado']; // para elegir a mano (el embudo muestra solo ETAPAS)
 const FORMATOS = ['JAM Lite','JAM Clásico','JAM Insider','JAM Vivo (Laboratorio Vivo)','Achievers Academy','Fireside Chat','Invitado VIP','Bootcamp / evento','Proyecto de consultoría','Otro'];
 const GCLIENT = '483228929386-vf11ooal6gcdfqb1f6135cca1o3n4p23.apps.googleusercontent.com';
 const ESTADOS_C = ['Por contactar','Conectado en LinkedIn','Contactado','En conversación','Reunión agendada','Aliado','Pausado'];
@@ -491,7 +492,7 @@ function abrirSinProxima(id){
   f.innerHTML = `<div class="cab"><h3>${esc(d.nombre)}</h3><button class="btn" id="cerrar" aria-label="Cerrar">✕</button></div>
    <div class="cuerpo"><div class="calinfo" style="margin-top:0">📅 ${SIN_PROX}${ult ? ` después de «${esc(ult.titulo)}» (${fDia(ult.fecha)})` : ''}.</div>
     <p style="margin:16px 0 4px">Etapa actual: ${chip(d.etapa || '—')}</p>
-    <div class="form">${campo('sp_etapa','¿En qué etapa queda?',d.etapa,'sel',ETAPAS.includes(d.etapa)||!d.etapa?ETAPAS:[...ETAPAS,d.etapa])}${campo('sp_ciclo','Estado',d.ciclo,'sel',CICLOS.includes(d.ciclo)||!d.ciclo?CICLOS:[...CICLOS,d.ciclo])}
+    <div class="form">${campo('sp_etapa','¿En qué etapa queda?',d.etapa,'sel',ETAPAS_SEL.includes(d.etapa)||!d.etapa?ETAPAS_SEL:[...ETAPAS_SEL,d.etapa])}${campo('sp_ciclo','Estado',d.ciclo,'sel',CICLOS.includes(d.ciclo)||!d.ciclo?CICLOS:[...CICLOS,d.ciclo])}
     ${campo('sp_nota','Qué pasó / por qué no hay próxima reunión (opcional)','','area')}</div></div>
    <div class="pie"><span class="esp"></span><button class="btn" id="cancelar">Cancelar</button><button class="btn p" id="guardarF">Guardar</button></div>`;
   f.hidden = false; $('#velo').hidden = false; document.body.style.overflow = 'hidden';
@@ -624,7 +625,9 @@ function vInicio(){
   const max = Math.max(1, ...Object.values(cuenta));
   const en7 = new Date(); en7.setDate(en7.getDate() + 7); const h7 = en7.toISOString().slice(0,10);
   const semana = GC.cargado ? GC.eventos.filter(e => e.fecha >= h && e.fecha <= h7) : [];
-  const tareas = acts.filter(a => a.datos.tipo === 'Tarea' && a.datos.fecha >= h && a.datos.fecha <= h7);
+  const pendientes = acts.filter(a => a.datos.tipo === 'Tarea').sort((a,b) => (a.datos.fecha||'').localeCompare(b.datos.fecha||''));
+  const tareas = pendientes.filter(a => (a.datos.fecha||h) <= h7);
+  const conCasilla = a => `<div class="fila" style="gap:8px;align-items:center;flex-wrap:nowrap"><input type="checkbox" data-ok="${a.id}" title="Marcar como hecha" style="width:18px;height:18px;flex:none"><div style="flex:1">${itemAct(a)}</div></div>`;
   const empDeEv = e => { for (const [id, l] of GC.porEmp) if (l.includes(e)) return porId(id); return null; };
   const kpi = (k, t, n, s, color) => `<button class="kpi clic ${fi.k===k?'on':''}" data-k="${k}"><small>${t}</small><b${color?` style="color:${color}"`:''}>${n}</b><span>${s}</span><em>${fi.k===k?'Ocultar ▲':'Ver ▼'}</em></button>`;
   const detalles = {
@@ -634,6 +637,7 @@ function vInicio(){
     semana: ['Reuniones de esta semana', semanaCal(lunesDe(h), false)],
     actualizar: ['Próximos pasos por actualizar', porActualizar.map(filaEmpCorta).join('') || '<div class="vacio">Todo al día.</div>'],
     faltan: ['Falta información', faltan.map(r => `<div class="item" data-id="${r.id}"><div class="it"><b>${esc(r.datos.nombre)}</b><div class="fila" style="gap:6px;margin-top:4px">${chip(r.datos.etapa)}${r.datos.propuesta_estado?chip(r.datos.propuesta_estado):''}</div><span style="white-space:pre-line">${esc(r.datos.faltantes)}</span></div></div>`).join('') || '<div class="vacio">No falta nada.</div>'],
+    tareas: ['Tareas pendientes (las crea el lector de correos con los próximos pasos de las reuniones; márcalas al hacerlas)', pendientes.map(conCasilla).join('') || '<div class="vacio">No hay tareas pendientes.</div>'],
     agendar: ['Por agendar en Google Calendar',porAgendar.map(filaEmpCorta).join('') || '<div class="vacio">Todo lo que tiene próximo paso ya está en Calendar.</div>']
   };
   $('#vista').innerHTML = `
@@ -645,6 +649,7 @@ function vInicio(){
       ${kpi('conv','Contactos en conversación',conv.length,'en conversación o con reunión')}
       ${kpi('socios','Posibles integrantes',socios.length,'co-founders / socios en proceso')}
       ${GC.cargado ? kpi('semana','Reuniones esta semana',semana.length,'en el calendario de Achievers Lab') : ''}
+      ${kpi('tareas','Tareas pendientes',pendientes.length,'del equipo, con las vencidas', pendientes.some(a => (a.datos.fecha||h) < h) ? 'var(--rojo)' : '')}
       ${kpi('actualizar','Por actualizar',porActualizar.length,'próximos pasos que ya pasaron', porActualizar.length ? 'var(--rojo)' : '')}
       ${kpi('faltan','Falta información',faltan.length,'según los correos o el CRM', faltan.length ? 'var(--rojo)' : '')}
       ${GC.cargado ? kpi('agendar','Por agendar en Calendar',porAgendar.length,'cuentas activas sin reunión en Calendar', porAgendar.length ? '#B45309' : '') : ''}
@@ -654,7 +659,7 @@ function vInicio(){
       <div class="panel"><h3>📅 Esta semana · calendario de Achievers Lab</h3>${!GC.cargado ? `<div class="vacio">${GC.alcance === 'contrasena' ? 'Entra con tu correo de Google para ver tus reuniones.' : GC.error || 'Cargando el calendario…'}</div>` :
         (semana.map(e => { const r = empDeEv(e), dt = new Date(e.fecha + 'T12:00:00'); return `<div class="item" ${r?`data-id="${r.id}"`:`data-link="${esc(e.link)}"`}><div class="fecha ${e.fecha===h?'hoy':''}"><small>${dt.toLocaleDateString('es-CO',{month:'short'})}</small><b>${dt.getDate()}</b></div>
           <div class="it"><b>${esc(e.titulo)}</b><span>${e.hora ? hora12(e.hora) : 'Todo el día'}${r ? ' · ' + esc(r.datos.nombre) : ''}${esc(quienes(e))}</span></div></div>`; }).join('') || '<div class="vacio">Nada en el calendario en los próximos 7 días.</div>')}
-        ${tareas.length ? `<h3 style="margin-top:18px">✅ Tareas de la semana</h3>${tareas.map(itemAct).join('')}` : ''}</div>
+        ${tareas.length ? `<h3 style="margin-top:18px">✅ Tareas pendientes (hasta 7 días)</h3>${tareas.map(conCasilla).join('')}` : ''}</div>
       <div>
         <div class="panel" style="margin-bottom:16px"><h3>🔥 Cuentas críticas</h3>${criticas.map(r => `
           <div class="critica" data-id="${r.id}"><div class="fila"><b style="flex:1">${esc(r.datos.nombre)}</b>${chip(r.datos.etapa)}</div>
@@ -724,7 +729,7 @@ function vEmpresas(){
       <select class="in" id="fc" title="Estado">${[['activas','Todo menos base fría'],...CICLOS.map(c=>[c,c]),['todas','Todos los estados']].map(([v,t]) => `<option value="${esc(v)}" ${f.ciclo===v?'selected':''}>${esc(t)} (${n(v)})</option>`).join('')}</select>
       <select class="in" id="fr"><option value="">Todo responsable</option>${[...new Set([...EQUIPO, ...todas.flatMap(r => resps(r.datos))])].map(p=>`<option ${f.resp===p?'selected':''}>${esc(p)}</option>`).join('')}</select>
       <select class="in" id="fp"><option value="">Toda prioridad</option>${PRIOR.map(p=>`<option ${f.prior===p?'selected':''}>${p}</option>`).join('')}</select>
-      <select class="in" id="fe"><option value="">Toda etapa</option>${ETAPAS.map(p=>`<option ${f.etapa===p?'selected':''}>${p}</option>`).join('')}</select>
+      <select class="in" id="fe"><option value="">Toda etapa</option>${ETAPAS_SEL.map(p=>`<option ${f.etapa===p?'selected':''}>${p}</option>`).join('')}</select>
       <select class="in" id="fo"><option value="prior" ${f.orden==='prior'?'selected':''}>Ordenar: prioridad</option><option value="fecha" ${f.orden==='fecha'?'selected':''}>Ordenar: próxima fecha</option><option value="nombre" ${f.orden==='nombre'?'selected':''}>Ordenar: nombre</option></select>
       <span class="esp"></span><b>${lista.length}</b>&nbsp;empresas</div>
     <div id="cuerpo"></div>`;
@@ -759,7 +764,7 @@ function tablaEmp(l){
   if (!l.length) return '<div class="panel vacio">No hay empresas con esos filtros.</div>';
   return `<div class="tabwrap"><table class="tabla"><thead><tr><th>Empresa</th><th>Etapa</th><th>Prioridad</th><th>Estado</th><th>Responsable</th><th>Producto / formato</th><th>Próximo paso</th></tr></thead><tbody>${l.slice(0,400).map(r => { const d = r.datos; return `
     <tr data-id="${r.id}"><td><b>${esc(d.nombre)}</b><br><span style="color:var(--ink3);font-size:13px">${esc((d.contactos||d.industria||'').slice(0,90))}</span></td>
-    <td data-l="Etapa">${isel(r,'etapa',ETAPAS)}</td><td data-l="Prioridad">${isel(r,'prioridad',PRIOR)}</td><td data-l="Estado">${isel(r,'ciclo',CICLOS)}</td>
+    <td data-l="Etapa">${isel(r,'etapa',ETAPAS_SEL)}</td><td data-l="Prioridad">${isel(r,'prioridad',PRIOR)}</td><td data-l="Estado">${isel(r,'ciclo',CICLOS)}</td>
     <td data-l="Responsable"><div class="fmts">${respChips(d)}</div></td><td data-l="Producto">${fmtChips(d)}</td>
     <td class="np" data-l="Próximo paso">${esc((d.proximo_paso||'').slice(0,160))}<div class="calrow">${calEmp(r, true)}${avisoFalta(d)}</div></td></tr>`; }).join('')}</tbody></table></div>`;
 }
@@ -803,7 +808,6 @@ function vContactos(){
     <p class="sub">Amigos y red de Luis Carlos: a quién ya contactamos, con quién hay conversación y la siguiente reunión.</p>
     <div class="filtros">${['',...ESTADOS_C].map(s => `<button class="pill ${f.estado===s?'on':''}" data-es="${esc(s)}">${s||'Todos'}<em>${s?deTipo('contacto').filter(r=>!esSocio(r)&&r.datos.estado===s).length:deTipo('contacto').filter(r=>!esSocio(r)).length}</em></button>`).join('')}</div>
     <div class="fila" style="margin-bottom:14px"><input class="in busca" id="q" placeholder="Buscar nombre, empresa, referente…" value="${esc(f.q)}">
-      <select class="in" id="fr"><option value="">Todo responsable</option>${[...new Set([...EQUIPO, ...todas.flatMap(r => resps(r.datos))])].map(p=>`<option ${f.resp===p?'selected':''}>${esc(p)}</option>`).join('')}</select>
       <select class="in" id="fp"><option value="">Toda prioridad</option>${PRIOR.map(p=>`<option ${f.prior===p?'selected':''}>${p}</option>`).join('')}</select><span class="esp"></span><b>${l.length}</b>&nbsp;contactos</div>
     <div id="cuerpo"></div>`;
   $('#cuerpo').innerHTML = f.vista === 'embudo' ? kanban(l, ESTADOS_C, 'estado', d => `<b>${esc(d.nombre)}</b><div class="fila">${chip(d.prioridad,'pr')}</div><p>${esc(d.perfil||d.enfoque||'')}</p>`) :
@@ -913,7 +917,7 @@ function abrir(id, nuevoTipo){
     campo('enfoque','Por qué encaja en Achievers',d.enfoque,'area'), campo('proximo_paso','Próximo paso',d.proximo_paso,'area'), campo('notas','Notas',d.notas,'area')
   ] : emp ? [
     campo('nombre','Nombre de la empresa',d.nombre,'text',null,'w'),
-    campo('etapa','Etapa',d.etapa,'sel',ETAPAS.includes(d.etapa)||!d.etapa?ETAPAS:[...ETAPAS,d.etapa]), campo('prioridad','Prioridad',d.prioridad,'sel',PRIOR),
+    campo('etapa','Etapa',d.etapa,'sel',ETAPAS_SEL.includes(d.etapa)||!d.etapa?ETAPAS_SEL:[...ETAPAS_SEL,d.etapa]), campo('prioridad','Prioridad',d.prioridad,'sel',PRIOR),
     campo('ciclo','Estado',d.ciclo,'sel',CICLOS.includes(d.ciclo)||!d.ciclo?CICLOS:[...CICLOS,d.ciclo]),
     `<div><label class="l">Responsables</label><div class="multi" id="fResp">${resps(d).map(x => `<span class="fmt" data-resp="${esc(x)}">${esc(x)} <button type="button" class="btn mini" style="padding:0 6px;border:0;background:none" data-quitar="${esc(x)}" aria-label="Quitar ${esc(x)}">✕</button></span>`).join('')}</div>
       <select class="in" id="fRespAdd" style="width:100%;margin-top:6px"><option value="">+ Agregar responsable</option>${EQUIPO.map(p=>`<option>${esc(p)}</option>`).join('')}<option value="__otro">Otra persona…</option></select></div>`,
