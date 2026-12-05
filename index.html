@@ -301,6 +301,10 @@ const resps = d => Array.isArray(d.responsables) ? d.responsables.filter(Boolean
 const respChips = d => resps(d).map(x => `<span class="chip">👤 ${esc(x)}</span>`).join('');
 const TIPOS = ['Reunión','Llamada','WhatsApp','Correo','Tarea','Nota'];
 const PRODUCTOS = ['JAM Lite','JAM Clásico','JAM Insider','Laboratorio Vivo','Fireside Chat','Invitado VIP','Bootcamp / evento','Proyecto a la medida'];
+// Historial del proceso con fecha (lo llena el equipo o el lector de correos; el lector nunca borra una fecha ya puesta).
+const HITOS = [['h_contactado','Contactado'],['h_primera_reunion','Primera reunión'],['h_reunion_propuesta','Reunión para la propuesta'],['h_propuesta_enviada','Envío de la propuesta'],['h_reunion_decision','Reunión de aceptación o rechazo'],['h_decision','Respuesta del cliente']];
+const PROP_ESTADOS = ['Sin propuesta','En preparación','Enviada','En revisión del cliente','Aprobada','Rechazada'];
+const avisoFalta = d => d.faltantes ? `<span class="cal rojo" title="${esc(d.faltantes)}">⚠️ Falta información</span>` : '';
 const COL_ETAPA = {Lead:'#94A3B8',Contactado:'#60A5FA',Reunión:'#3B82F6',Propuesta:'#F59E0B',Negociación:'#F97316',Ganado:'#16A34A',Perdido:'#DC2626',Pausado:'#9CA3AF'};
 
 let token = null, regs = [], vistaAct = 'inicio', fichaId = null;
@@ -613,6 +617,7 @@ function vInicio(){
   const conv = deTipo('contacto').filter(r => !esSocio(r) && ['En conversación','Reunión agendada'].includes(r.datos.estado)).sort((a,b) => a.datos.nombre.localeCompare(b.datos.nombre));
   const socios = deTipo('contacto').filter(r => esSocio(r) && !['Descartado','Pausado','Se une a Achievers'].includes(r.datos.estado)).sort((a,b) => ESTADOS_S.indexOf(b.datos.estado) - ESTADOS_S.indexOf(a.datos.estado) || a.datos.nombre.localeCompare(b.datos.nombre));
   const porActualizar = activas.filter(r => alertaPaso(r));
+  const faltan = deTipo('empresa').filter(r => r.datos.faltantes && r.datos.ciclo !== 'Base fría').sort((a,b) => ordPr(a.datos.prioridad) - ordPr(b.datos.prioridad));
   const porAgendar = GC.cargado ? activas.filter(r => !proxEv(r.id) && !hoyEv(r.id) && !alertaPaso(r) && !String(r.datos.proximo_paso||'').startsWith(SIN_PROX) && (r.datos.proximo_paso || r.datos.proxima_fecha)) : [];
   const criticas = deTipo('empresa').filter(r => r.datos.prioridad === 'Crítica').sort((a,b)=>(a.datos.proxima_fecha||'9').localeCompare(b.datos.proxima_fecha||'9'));
   const cuenta = {}; deTipo('empresa').filter(r => r.datos.ciclo !== 'Base fría').forEach(r => cuenta[r.datos.etapa] = (cuenta[r.datos.etapa]||0) + 1);
@@ -628,7 +633,8 @@ function vInicio(){
     socios: ['Posibles integrantes de Achievers (co-founders)', socios.map(r => `<div class="item" data-id="${r.id}"><div class="it"><b>${esc(r.datos.nombre)}</b><div class="fila" style="gap:6px;margin-top:4px">${chip(r.datos.estado)}${chip(r.datos.prioridad,'pr')}${r.datos.rol?`<span style="color:var(--ink3);font-size:13px">${esc(r.datos.rol)}</span>`:''}</div>${r.datos.proximo_paso?`<span>${esc(r.datos.proximo_paso)}</span>`:''}</div></div>`).join('') || '<div class="vacio">Aún no hay posibles integrantes. Agrégalos en la pestaña «Posibles integrantes».</div>'],
     semana: ['Reuniones de esta semana', semanaCal(lunesDe(h), false)],
     actualizar: ['Próximos pasos por actualizar', porActualizar.map(filaEmpCorta).join('') || '<div class="vacio">Todo al día.</div>'],
-    agendar: ['Por agendar en Google Calendar', porAgendar.map(filaEmpCorta).join('') || '<div class="vacio">Todo lo que tiene próximo paso ya está en Calendar.</div>']
+    faltan: ['Falta información', faltan.map(r => `<div class="item" data-id="${r.id}"><div class="it"><b>${esc(r.datos.nombre)}</b><div class="fila" style="gap:6px;margin-top:4px">${chip(r.datos.etapa)}${r.datos.propuesta_estado?chip(r.datos.propuesta_estado):''}</div><span style="white-space:pre-line">${esc(r.datos.faltantes)}</span></div></div>`).join('') || '<div class="vacio">No falta nada.</div>'],
+    agendar: ['Por agendar en Google Calendar',porAgendar.map(filaEmpCorta).join('') || '<div class="vacio">Todo lo que tiene próximo paso ya está en Calendar.</div>']
   };
   $('#vista').innerHTML = `
     <h2 class="t">Inicio</h2><p class="sub">${fLarga(h)}</p>
@@ -640,6 +646,7 @@ function vInicio(){
       ${kpi('socios','Posibles integrantes',socios.length,'co-founders / socios en proceso')}
       ${GC.cargado ? kpi('semana','Reuniones esta semana',semana.length,'en el calendario de Achievers Lab') : ''}
       ${kpi('actualizar','Por actualizar',porActualizar.length,'próximos pasos que ya pasaron', porActualizar.length ? 'var(--rojo)' : '')}
+      ${kpi('faltan','Falta información',faltan.length,'según los correos o el CRM', faltan.length ? 'var(--rojo)' : '')}
       ${GC.cargado ? kpi('agendar','Por agendar en Calendar',porAgendar.length,'cuentas activas sin reunión en Calendar', porAgendar.length ? '#B45309' : '') : ''}
     </div>
     ${fi.k && detalles[fi.k] ? `<div class="panel detalle"><h3>${detalles[fi.k][0]}</h3>${detalles[fi.k][1]}</div>` : ''}
@@ -722,7 +729,7 @@ function vEmpresas(){
       <span class="esp"></span><b>${lista.length}</b>&nbsp;empresas</div>
     <div id="cuerpo"></div>`;
   const cols = [...ETAPAS, ...new Set(lista.map(r => r.datos.etapa).filter(e => e && !ETAPAS.includes(e)))];
-  $('#cuerpo').innerHTML = f.vista === 'tabla' ? tablaEmp(lista) : kanban(lista, cols, 'etapa', (d, r) => `<b>${esc(d.nombre)}</b><div class="fila">${chip(d.prioridad,'pr')}${respChips(d)}</div>${fmtChips(d)}${d.proximo_paso?`<p>${esc(d.proximo_paso.slice(0,110))}</p>`:''}<div class="calrow">${calEmp(r, true)}</div>`);
+  $('#cuerpo').innerHTML = f.vista === 'tabla' ? tablaEmp(lista) : kanban(lista, cols, 'etapa', (d, r) => `<b>${esc(d.nombre)}</b><div class="fila">${chip(d.prioridad,'pr')}${respChips(d)}</div>${fmtChips(d)}${d.proximo_paso?`<p>${esc(d.proximo_paso.slice(0,110))}</p>`:''}<div class="calrow">${calEmp(r, true)}${avisoFalta(d)}</div>`);
   enlazarLista('emp');
   $('#fc').onchange = e => { f.ciclo = e.target.value; vEmpresas(); };
   $('#fr').onchange = e => { f.resp = e.target.value; vEmpresas(); };
@@ -754,7 +761,7 @@ function tablaEmp(l){
     <tr data-id="${r.id}"><td><b>${esc(d.nombre)}</b><br><span style="color:var(--ink3);font-size:13px">${esc((d.contactos||d.industria||'').slice(0,90))}</span></td>
     <td data-l="Etapa">${isel(r,'etapa',ETAPAS)}</td><td data-l="Prioridad">${isel(r,'prioridad',PRIOR)}</td><td data-l="Estado">${isel(r,'ciclo',CICLOS)}</td>
     <td data-l="Responsable"><div class="fmts">${respChips(d)}</div></td><td data-l="Producto">${fmtChips(d)}</td>
-    <td class="np" data-l="Próximo paso">${esc((d.proximo_paso||'').slice(0,160))}<div class="calrow">${calEmp(r, true)}</div></td></tr>`; }).join('')}</tbody></table></div>`;
+    <td class="np" data-l="Próximo paso">${esc((d.proximo_paso||'').slice(0,160))}<div class="calrow">${calEmp(r, true)}${avisoFalta(d)}</div></td></tr>`; }).join('')}</tbody></table></div>`;
 }
 function kanban(l, columnas, campo, tarjeta){
   return `<div class="kan">${columnas.map(c => { const cs = l.filter(r => (r.datos[campo]||columnas[0]) === c); return `
@@ -870,7 +877,7 @@ function vAjustes(){
   if (admin) {
     rpc('acrm_usuarios').then(pintaU).catch(() => { $('#uLista').textContent = 'No se pudo cargar la lista.'; });
   }
-  $('#xE').onclick = () => csv('empresas', deTipo('empresa').map(r => ({...r, datos:{...r.datos, estado:r.datos.ciclo, formatos:(r.datos.formatos||[]).map(x => x==='Otro'&&r.datos.formato_otro?r.datos.formato_otro:x).join(', ')}})), ['nombre','etapa','prioridad','estado','responsable','industria','contactos','formatos','producto','descripcion','proximo_paso','proxima_fecha','historial','notas']);
+  $('#xE').onclick = () => csv('empresas', deTipo('empresa').map(r => ({...r, datos:{...r.datos, estado:r.datos.ciclo, formatos:(r.datos.formatos||[]).map(x => x==='Otro'&&r.datos.formato_otro?r.datos.formato_otro:x).join(', ')}})), ['nombre','etapa','prioridad','estado','responsable','industria','contactos','formatos','producto','descripcion','proximo_paso','proxima_fecha','propuesta_estado',...HITOS.map(h => h[0]),'faltantes','historial','notas']);
   $('#xC').onclick = () => csv('contactos', deTipo('contacto'), ['nombre','estado','prioridad','perfil','referente','canal','telefono','correo','enfoque','proximo_paso','proxima_fecha','notas']);
   $('#xA').onclick = () => csv('agenda', deTipo('actividad').map(a => ({...a, datos:{...a.datos, relacionado: a.datos.ref?nombreRef(a.datos.ref):''}})), ['fecha','hora','tipo','titulo','relacionado','lugar','hecho','notas']);
 }
@@ -916,6 +923,10 @@ function abrir(id, nuevoTipo){
     `<div class="w calinfo" id="fCal">${r.nuevo ? 'Guarda la empresa para ver si la reunión ya está en Google Calendar.' : !GC.cargado ? '📅 Entra con tu correo de Google para ver si el próximo paso ya está en el calendario de Achievers Lab.' : (calEmp(r) || 'Sin próximo paso definido.')}</div>`,
     campo('contactos','Contactos clave',d.contactos,'text',null,'w'),
     campo('proximo_paso','Próximo paso',d.proximo_paso,'area'),
+    campo('faltantes','⚠️ Falta información (qué falta enviar al cliente o anotar aquí)',d.faltantes,'area'),
+    `<div class="w"><label class="l">📍 Historial del proceso <span style="font-weight:400;color:var(--ink3)">(fechas; el lector de correos llena las vacías)</span></label></div>`,
+    ...HITOS.map(([k,t]) => campo(k,t,d[k],'date')),
+    campo('propuesta_estado','Propuesta',d.propuesta_estado,'sel',PROP_ESTADOS),
     campo('descripcion','Qué se le ofrece',ofrece,'area'), campo('notas','Notas',notas,'area')
   ] : [
     campo('nombre','Nombre',d.nombre,'text',null,'w'),
