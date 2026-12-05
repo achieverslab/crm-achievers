@@ -278,10 +278,10 @@ a.agendar{font-size:13px;font-weight:600;margin-left:6px;white-space:nowrap}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
 (() => {
-const API = 'https://nqffgrcudhqelccmtjhr.supabase.co/rest/v1/rpc/';
-const KEY = 'sb_publishable_TfP78saxFUAUyvG8Jji_aw_Pd2cltVQ';
+const API = 'https://moxczvwgjyzcmvdjppjz.supabase.co/rest/v1/rpc/';
+const KEY = 'sb_publishable_HlGcPhEpEdPZJDnT_awz0w__TYYnnT-';
 const LS = 'crm-achievers-v2-sesion';
-const sb = window.supabase ? window.supabase.createClient('https://nqffgrcudhqelccmtjhr.supabase.co', KEY,
+const sb = window.supabase ? window.supabase.createClient('https://moxczvwgjyzcmvdjppjz.supabase.co', KEY,
   { auth: { flowType:'pkce', detectSessionInUrl:true, persistSession:true, autoRefreshToken:true, storageKey:'crm-achievers-google' } }) : null;
 let jwt = null, yo = null, gUser = null;
 if (sb) sb.auth.onAuthStateChange((ev, s) => { jwt = s ? s.access_token : null; if (s) gUser = s.user; });
