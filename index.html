@@ -159,6 +159,14 @@ select.in{padding:10px 12px;width:auto}
 .ag.hecha .it b{text-decoration:line-through;color:var(--ink3)}
 .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:11px 18px;border-radius:12px;z-index:60;font-weight:600;box-shadow:var(--sh)}
 .fab{position:fixed;right:18px;bottom:18px;z-index:30;border-radius:999px;padding:14px 20px;box-shadow:0 8px 24px rgba(37,99,235,.35)}
+/* subir archivo (9 dic) */
+.btn.subir{padding:7px 12px;font-size:14px;border-radius:999px}
+.zona{display:block;border:2px dashed var(--line2);border-radius:14px;padding:22px 16px;text-align:center;cursor:pointer;background:#F8FAFC;color:var(--ink2)}
+.zona:hover,.zona.sobre{border-color:var(--azul);background:#EFF6FF}
+.zona b{display:block;color:var(--ink);font-size:16px;margin-bottom:4px}
+.subinfo{margin-top:10px;font-size:14px;color:var(--ink2)}
+.subinfo.err{color:var(--rojo)}
+.subl .item{cursor:default}
 /* perfil */
 .perfil{position:relative}
 .pbtn{display:flex;align-items:center;gap:8px;border:1px solid var(--line2);background:#fff;border-radius:999px;padding:4px 12px 4px 4px;font-weight:600;font-size:14px;max-width:240px}
@@ -229,6 +237,7 @@ a.agendar{font-size:13px;font-weight:600;margin-left:6px;white-space:nowrap}
   .tabla td[data-l]:before{content:attr(data-l) ": ";color:var(--ink3);font-size:13px}
   .form,.nueva .form{grid-template-columns:1fr}
   .pbtn .pn{display:none}
+  .btn.subir span{display:none}
   .pbtn{padding:4px 10px 4px 4px}
   .topin{flex-wrap:wrap;gap:8px}
   .topin .marca{flex:1}
@@ -263,6 +272,7 @@ a.agendar{font-size:13px;font-weight:600;margin-left:6px;white-space:nowrap}
       <button data-v="agenda">Agenda</button>
       <button data-v="ajustes">Ajustes</button>
     </nav>
+    <button class="btn subir" id="bSubir" type="button" title="Subir un archivo para que Gemini actualice el CRM">📤 <span>Subir archivo</span></button>
     <div class="perfil">
       <button class="pbtn" id="pBtn" aria-haspopup="true" aria-expanded="false" title="Tu perfil"><span class="av" id="pAv">A</span><span class="pn" id="pNom">Perfil</span><i class="dot" id="red" title="Conectado"></i></button>
       <div class="pmenu" id="pMenu" hidden></div>
@@ -300,7 +310,7 @@ const CICLOS = ['Compra','Recompra','Prospección','Reactivar','Base fría','Cer
 const EQUIPO = ['Daniel','Cristian','Sebastián','Andrea','Luis Carlos','Andrés'];
 const resps = d => Array.isArray(d.responsables) ? d.responsables.filter(Boolean) : String(d.responsable || '').split(/\s*,\s*/).filter(Boolean);
 const respChips = d => resps(d).map(x => `<span class="chip">👤 ${esc(x)}</span>`).join('');
-const TIPOS = ['Reunión','Llamada','WhatsApp','Correo','Tarea','Nota'];
+const TIPOS = ['Reunión','Llamada','WhatsApp','Correo','Tarea','Nota','Archivo'];
 const PRODUCTOS = ['JAM Lite','JAM Clásico','JAM Insider','Laboratorio Vivo','Fireside Chat','Invitado VIP','Bootcamp / evento','Proyecto a la medida'];
 // Historial del proceso con fecha (lo llena el equipo o el lector de correos; el lector nunca borra una fecha ya puesta).
 const HITOS = [['h_contactado','Contactado'],['h_primera_reunion','Primera reunión'],['h_reunion_propuesta','Reunión para la propuesta'],['h_propuesta_enviada','Envío de la propuesta'],['h_reunion_decision','Reunión de aceptación o rechazo'],['h_decision','Respuesta del cliente']];
@@ -1026,6 +1036,107 @@ function abrirAct(id, nueva){
     if (!nd.titulo) return toast('Escribe qué es'); try { await guardar({ id:a.id, tipo:'actividad', datos:nd }); toast('Guardado'); cerrar(); } catch {} };
   if (!a.nuevo) $('#borrar').onclick = async () => { if (!confirm('¿Borrar esta actividad?')) return; try { await borrar(a.id); cerrar(); } catch {} };
 }
+/* ================= Subir archivo (9 dic 2026, pedido de Daniel) =================
+   Cualquier persona con acceso sube un Excel, CSV, TXT, Markdown, JSON o Word (o pega texto). La página lo vuelve
+   texto aquí mismo y lo guarda en la base (acrm_subir); el lector de Gemini lo lee por partes en su vuelta de cada
+   hora y actualiza las empresas que ya están (p. ej. Puntos Colombia) o crea las nuevas. No borra nada. */
+const SUB_MAX_FILAS = 300, SUB_MAX_CHARS = 1500000;
+const cargarJS = (src, glob) => window[glob] ? Promise.resolve(window[glob]) : new Promise((ok, mal) => {
+  const s = document.createElement('script'); s.src = src; s.onload = () => ok(window[glob]);
+  s.onerror = () => mal(new Error('No se pudo cargar el lector de este tipo de archivo. Revisa la conexión.')); document.head.appendChild(s); });
+async function leerArchivo(file){
+  const ext = (file.name.split('.').pop() || '').toLowerCase();
+  if (['xlsx','xlsm','xls','ods','csv','tsv'].includes(ext)) {
+    const X = await cargarJS('https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js', 'XLSX');
+    const wb = ['csv','tsv'].includes(ext) ? X.read(await file.text(), { type:'string', raw:true }) : X.read(await file.arrayBuffer(), { type:'array', cellDates:true });
+    const hojas = wb.SheetNames.map(n => ({ hoja:n, filas: X.utils.sheet_to_json(wb.Sheets[n], { header:1, raw:false, defval:'' })
+      .map(f => f.map(v => String(v ?? '').trim())).filter(f => f.some(Boolean)) })).filter(h => h.filas.length);
+    return { tipo:'tabla', hojas };
+  }
+  if (ext === 'docx') {
+    const m = await cargarJS('https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js', 'mammoth');
+    return { tipo:'texto', texto: (await m.extractRawText({ arrayBuffer: await file.arrayBuffer() })).value };
+  }
+  if (['pdf','doc','ppt','pptx','png','jpg','jpeg','zip'].includes(ext)) throw new Error('Este tipo de archivo todavía no se puede leer aquí. Súbelo como Excel, CSV, Word (.docx), TXT o Markdown, o pega el texto.');
+  const t = await file.text();
+  if (ext === 'json') { // una lista de objetos se vuelve tabla
+    try { const j = JSON.parse(t), l = Array.isArray(j) ? j : Object.values(j).find(Array.isArray);
+      if (l && l.length && l.every(o => o && typeof o === 'object' && !Array.isArray(o))) {
+        const cols = [...new Set(l.flatMap(Object.keys))];
+        return { tipo:'tabla', hojas:[{ hoja:file.name, filas:[cols, ...l.map(o => cols.map(c => o[c] && typeof o[c] === 'object' ? JSON.stringify(o[c]) : String(o[c] ?? '')))] }] };
+      } } catch {}
+  }
+  return { tipo:'texto', texto:t };
+}
+const filasDe = hojas => hojas.reduce((n, h) => n + Math.max(h.filas.length - 1, 0), 0);
+const estadoSub = s => s.estado === 'pendiente' ? '⏳ En espera (Gemini lo lee en la próxima hora)'
+  : s.estado === 'enviando' ? `🤖 Gemini leyendo: ${s.enviadas} de ${s.partes} partes`
+  : (s.leidas >= (s.partes || 0) ? `✅ Listo: ${s.leidas} ${s.leidas === 1 ? 'parte leída' : 'partes leídas'}` : `🤖 Gemini leyendo: ${s.leidas} de ${s.partes} partes`)
+    + (s.empresas && s.empresas.length ? ' · ' + s.empresas.map(nombreRef).join(', ') : '');
+function abrirSubir(){
+  const f = $('#ficha'); let leido = null, nombre = '';
+  f.innerHTML = `<div class="cab"><h3>📤 Subir información al CRM</h3><button class="btn" id="cerrar" aria-label="Cerrar">✕</button></div>
+   <div class="cuerpo">
+    <p style="margin-top:0;color:var(--ink2)">Sube un <b>Excel, CSV, Word (.docx), TXT, Markdown o JSON</b> con información de empresas o contactos, o pega el texto. Gemini lo lee en la próxima hora: actualiza las empresas que ya están (por ejemplo Puntos Colombia) y crea las nuevas. No borra nada y cada cambio queda en la ficha como actividad «Archivo».</p>
+    <label class="zona" id="sZona" for="sArch"><b>Elige un archivo o arrástralo aquí</b>Hasta ${SUB_MAX_FILAS} filas por archivo</label>
+    <input type="file" id="sArch" hidden accept=".xlsx,.xlsm,.xls,.ods,.csv,.tsv,.txt,.md,.markdown,.json,.docx,.html,.htm,.xml">
+    <div class="subinfo" id="sInfo" aria-live="polite"></div>
+    <div class="form" style="margin-top:14px">
+      ${campo('s_texto','O pega aquí el texto (notas, una lista, lo que sea)','','area')}
+      ${campo('s_nota','¿De qué es? (opcional, ayuda a Gemini)','', 'text', null, 'w')}
+    </div>
+    <h3 style="margin:22px 0 8px;font-size:16px">Últimos archivos subidos</h3><div id="sLista" class="subl vacio">Cargando…</div>
+   </div>
+   <div class="pie"><span class="esp"></span><button class="btn" id="cancelar">Cancelar</button><button class="btn p" id="sSubir">Subir</button></div>`;
+  f.hidden = false; $('#velo').hidden = false; document.body.style.overflow = 'hidden';
+  const cerrar = () => { f.hidden = true; $('#velo').hidden = true; document.body.style.overflow = ''; pintar(); };
+  $('#cerrar').onclick = $('#cancelar').onclick = $('#velo').onclick = cerrar;
+  const info = (t, mal) => { const i = $('#sInfo'); i.textContent = t; i.classList.toggle('err', !!mal); };
+  const lista = () => rpc('acrm_subidas').then(l => { const d = $('#sLista'); d.classList.toggle('vacio', !l.length);
+    d.innerHTML = l.length ? l.map(s => `<div class="item"><div class="it"><b>${esc(s.nombre)}</b><span>${esc(s.por)} · ${new Date(s.creado).toLocaleString('es-CO',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})}</span><span>${esc(estadoSub(s))}</span></div></div>`).join('') : 'Todavía no se ha subido nada.'; })
+    .catch(() => { $('#sLista').textContent = 'No se pudo cargar la lista.'; });
+  lista();
+  const tomar = async file => {
+    if (!file) return; leido = null; nombre = file.name; info('Leyendo ' + file.name + '…');
+    try {
+      leido = await leerArchivo(file);
+      if (leido.tipo === 'tabla') {
+        const n = filasDe(leido.hojas);
+        if (!n) { leido = null; return info('No se encontraron filas con datos en ' + file.name + '.', true); }
+        if (n > SUB_MAX_FILAS) { leido = null; return info(`${file.name} tiene ${n} filas; el máximo es ${SUB_MAX_FILAS}. Pártelo en varios archivos.`, true); }
+        info(`✓ ${file.name}: ${n} ${n === 1 ? 'fila' : 'filas'} en ${leido.hojas.length} ${leido.hojas.length === 1 ? 'hoja' : 'hojas'} (${leido.hojas.map(h => h.hoja).join(', ')}). Gemini leerá cada fila.`);
+      } else {
+        if (!leido.texto.trim()) { leido = null; return info(file.name + ' está vacío.', true); }
+        info(`✓ ${file.name}: ${leido.texto.length.toLocaleString('es-CO')} caracteres de texto.`);
+      }
+    } catch (e) { leido = null; info(e.message || 'No se pudo leer el archivo.', true); }
+  };
+  $('#sArch').onchange = e => tomar(e.target.files[0]);
+  const z = $('#sZona');
+  z.ondragover = e => { e.preventDefault(); z.classList.add('sobre'); };
+  z.ondragleave = () => z.classList.remove('sobre');
+  z.ondrop = e => { e.preventDefault(); z.classList.remove('sobre'); tomar(e.dataTransfer.files[0]); };
+  $('#sSubir').onclick = async () => {
+    const pegado = $('#f_s_texto').value.trim(), nota = $('#f_s_nota').value.trim();
+    let tipo, contenido, nom;
+    if (leido) { tipo = leido.tipo; contenido = tipo === 'tabla' ? JSON.stringify(leido.hojas) : leido.texto; nom = nombre;
+      if (pegado) contenido = tipo === 'tabla' ? contenido : contenido + '\n\n' + pegado; }
+    else if (pegado) { tipo = 'texto'; contenido = pegado; nom = 'texto pegado'; }
+    else return info('Elige un archivo o pega un texto.', true);
+    if (contenido.length > SUB_MAX_CHARS) return info('Es demasiado grande para subirlo de una vez. Pártelo en varios archivos.', true);
+    const b = $('#sSubir'); b.disabled = true; b.textContent = 'Subiendo…';
+    try {
+      await rpc('acrm_subir', { p_nombre: nom, p_tipo: tipo, p_contenido: contenido, p_nota: nota });
+      toast('Subido. Gemini lo lee en la próxima hora.');
+      leido = null; $('#sArch').value = ''; $('#f_s_texto').value = ''; $('#f_s_nota').value = ''; info(''); lista();
+    } catch (e) {
+      const m = { archivo_muy_grande:'Es demasiado grande. Pártelo en varios archivos.', muchas_filas:`Tiene más de ${SUB_MAX_FILAS} filas. Pártelo en varios archivos.`,
+        tabla_vacia:'La tabla no tiene filas con datos.', archivo_vacio:'Está vacío.', sesion_invalida:'Tu sesión venció. Vuelve a entrar.' }[e.codigo];
+      info(m || 'No se pudo subir: ' + e.message, true);
+    } finally { b.disabled = false; b.textContent = 'Subir'; }
+  };
+}
+$('#bSubir').onclick = abrirSubir;
 $('#fab').onclick = () => {
   if (vistaAct === 'contactos') abrir(null, 'contacto');
   else if (vistaAct === 'socios') abrir(null, 'socio');
