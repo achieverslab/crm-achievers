@@ -1,6 +1,6 @@
 # Guía del CRM de Achievers Lab
 
-*Para el equipo y para cualquier asistente de IA (Gemini, Claude, ChatGPT) que ayude a usar, editar o programar el CRM. Última actualización: 9 de diciembre de 2026.*
+*Para el equipo y para cualquier asistente de IA (Gemini, Claude, ChatGPT) que ayude a usar, editar o programar el CRM. Última actualización: 22 de diciembre de 2026.*
 
 ## 1. Qué es y dónde está
 
@@ -24,6 +24,7 @@ Pestañas de la página:
 - **Empresas:** tabla y tablero por etapa.
 - **Contactos directos:** personas, no empresas.
 - **Posibles integrantes:** socios o personas que podrían unirse a Achievers.
+- **Invitados a clase:** expertos que el equipo quiere llevar a las clases. Cualquiera con acceso propone uno desde el formulario de arriba. Estados: Propuesto, Invitado, Confirmado, Ya participó o No puede. Cada ficha guarda el tema, quién lo propone, quién lo contacta y la fecha de la clase. Son contactos con `grupo = "invitado"`.
 - **Agenda:** reuniones del calendario de Achievers y tareas.
 - **Ajustes:** quién tiene acceso, copias en CSV y cerrar sesión.
 - **📤 Subir archivo** (botón de arriba): se sube un Excel, CSV, Word (.docx), TXT, Markdown o JSON, o se pega un texto, y Gemini lo usa para actualizar el CRM. Ver la sección 4.
@@ -73,7 +74,7 @@ Cómo está armado `index.html`:
 - Un solo archivo, sin librerías salvo `supabase-js`. SheetJS y mammoth se cargan solo cuando alguien sube un archivo.
 - Listas fijas al inicio del script: `ETAPAS`, `CICLOS`, `FORMATOS`, `EQUIPO`, `TIPOS`, `HITOS` y `PROP_ESTADOS`. Para agregar un formato, una persona del equipo o una etapa, se cambian ahí.
 - `rpc(nombre, datos)` llama a las funciones `public.acrm_*` de la base.
-- Vistas: `vInicio`, `vEmpresas`, `vContactos`, `vSocios`, `vAgenda` y `vAjustes`.
+- Vistas: `vInicio`, `vEmpresas`, `vContactos`, `vSocios`, `vInvitados`, `vAgenda` y `vAjustes`.
 - Fichas: `abrir` para una empresa o un contacto y `abrirAct` para una actividad. La subida de archivos es `abrirSubir`.
 
 ### La base de datos

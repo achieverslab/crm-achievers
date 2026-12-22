@@ -85,6 +85,13 @@ h2.t{font-size:26px;margin:4px 0 4px}
 .ch-Negociación{background:#FFE9D6;color:#C2410C}
 .ch-Ganado,.ch-Aliado{background:var(--verdef);color:var(--verde)}
 .ch-Perdido{background:var(--rojof);color:var(--rojo)}
+.ch-Propuesto{background:var(--grisf);color:var(--gris)}
+.ch-Invitado{background:var(--amarf);color:#B45309}
+.ch-Confirmado,.ch-Ya-participó{background:var(--verdef);color:var(--verde)}
+.ch-No-puede{background:var(--rojof);color:var(--rojo)}
+.prop{display:grid;grid-template-columns:1fr 1.4fr 1fr auto;gap:10px;align-items:end;margin-bottom:16px}
+.prop .in{width:100%}
+@media (max-width:900px){.prop{grid-template-columns:1fr}}
 .ch-Pausado{background:#EEF0F3;color:#6B7280}
 .pr-Crítica{background:var(--rojof);color:var(--rojo)}
 .pr-Alta{background:var(--amarf);color:#B45309}
@@ -269,6 +276,7 @@ a.agendar{font-size:13px;font-weight:600;margin-left:6px;white-space:nowrap}
       <button data-v="empresas">Empresas</button>
       <button data-v="contactos">Contactos directos</button>
       <button data-v="socios">Posibles integrantes</button>
+      <button data-v="invitados">Invitados a clase</button>
       <button data-v="agenda">Agenda</button>
       <button data-v="ajustes">Ajustes</button>
     </nav>
@@ -306,6 +314,10 @@ const PRIOR = ['Crítica','Alta','Media','Baja'];
 // Posibles integrantes de Achievers Lab (co-founders / socios): son contactos con grupo = 'socio'.
 const ESTADOS_S = ['Por contactar','Contactado','En conversación','Reunión / entrevista','Proyecto de prueba','Se une a Achievers','Pausado','Descartado'];
 const esSocio = r => r.datos.grupo === 'socio';
+// Invitados a clase (22 dic 2026): expertos que el equipo propone. Son contactos con grupo = 'invitado'.
+const ESTADOS_I = ['Propuesto','Invitado','Confirmado','Ya participó','No puede'];
+const esInvitado = r => r.datos.grupo === 'invitado';
+const esDirecto = r => !esSocio(r) && !esInvitado(r);
 const CICLOS = ['Compra','Recompra','Prospección','Reactivar','Base fría','Cerrado'];
 const EQUIPO = ['Daniel','Cristian','Sebastián','Andrea','Luis Carlos','Andrés'];
 const resps = d => Array.isArray(d.responsables) ? d.responsables.filter(Boolean) : String(d.responsable || '').split(/\s*,\s*/).filter(Boolean);
@@ -319,7 +331,7 @@ const avisoFalta = d => d.faltantes ? `<span class="cal rojo" title="${esc(d.fal
 const COL_ETAPA = {Lead:'#94A3B8',Contactado:'#60A5FA',Reunión:'#3B82F6',Propuesta:'#F59E0B',Negociación:'#F97316',Ganado:'#16A34A',Perdido:'#DC2626',Pausado:'#9CA3AF'};
 
 let token = null, regs = [], vistaAct = 'inicio', fichaId = null;
-const est = { emp: { ciclo:'activas', q:'', prior:'', etapa:'', resp:'', vista:'tabla', orden:'prior' }, con: { q:'', estado:'', prior:'', vista:'tabla' }, soc: { q:'', estado:'', prior:'', vista:'tabla' }, ag: { tipo:'', sem:0 }, ini: { k:'activas', q:'' } };
+const est = { emp: { ciclo:'activas', q:'', prior:'', etapa:'', resp:'', vista:'tabla', orden:'prior' }, con: { q:'', estado:'', prior:'', vista:'tabla' }, soc: { q:'', estado:'', prior:'', vista:'tabla' }, inv: { q:'', estado:'', prior:'', vista:'tabla' }, ag: { tipo:'', sem:0 }, ini: { k:'activas', q:'' } };
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -609,7 +621,7 @@ function pintar(){
   if (GC.cargado) gcIndexar();
   if (!$('#pMenu').hidden) pintarPerfil();
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === vistaAct));
-  ({ inicio:vInicio, empresas:vEmpresas, contactos:vContactos, socios:vSocios, agenda:vAgenda, ajustes:vAjustes })[vistaAct]();
+  ({ inicio:vInicio, empresas:vEmpresas, contactos:vContactos, socios:vSocios, invitados:vInvitados, agenda:vAgenda, ajustes:vAjustes })[vistaAct]();
   $('#fab').hidden = vistaAct === 'ajustes';
 }
 $('#tabs').onclick = e => { const b = e.target.closest('button'); if (!b) return; vistaAct = b.dataset.v; pintar(); window.scrollTo(0,0); };
@@ -625,7 +637,7 @@ function vInicio(){
   const h = hoyISO(), fi = est.ini;
   const activas = deTipo('empresa').filter(esActiva).sort((a,b) => ordPr(a.datos.prioridad) - ordPr(b.datos.prioridad) || a.datos.nombre.localeCompare(b.datos.nombre));
   const acts = deTipo('actividad').filter(a => !a.datos.hecho);
-  const conv = deTipo('contacto').filter(r => !esSocio(r) && ['En conversación','Reunión agendada'].includes(r.datos.estado)).sort((a,b) => a.datos.nombre.localeCompare(b.datos.nombre));
+  const conv = deTipo('contacto').filter(r => esDirecto(r) && ['En conversación','Reunión agendada'].includes(r.datos.estado)).sort((a,b) => a.datos.nombre.localeCompare(b.datos.nombre));
   const socios = deTipo('contacto').filter(r => esSocio(r) && !['Descartado','Pausado','Se une a Achievers'].includes(r.datos.estado)).sort((a,b) => ESTADOS_S.indexOf(b.datos.estado) - ESTADOS_S.indexOf(a.datos.estado) || a.datos.nombre.localeCompare(b.datos.nombre));
   const porActualizar = activas.filter(r => alertaPaso(r));
   const faltan = deTipo('empresa').filter(r => r.datos.faltantes && r.datos.ciclo !== 'Base fría').sort((a,b) => ordPr(a.datos.prioridad) - ordPr(b.datos.prioridad));
@@ -784,7 +796,7 @@ function kanban(l, columnas, campo, tarjeta){
     ${cs.slice(0,150).map(r => `<div class="tar" draggable="true" data-id="${r.id}">${tarjeta(r.datos, r)}</div>`).join('')}${cs.length>150?`<div class="vacio">+${cs.length-150} más (usa filtros)</div>`:''}</div>`; }).join('')}</div>`;
 }
 function enlazarLista(cual){
-  const f = est[cual], re = { emp: vEmpresas, con: vContactos, soc: vSocios }[cual];
+  const f = est[cual], re = { emp: vEmpresas, con: vContactos, soc: vSocios, inv: vInvitados }[cual];
   $('#vista').querySelectorAll('[data-vv]').forEach(b => b.onclick = () => { f.vista = b.dataset.vv; re(); });
   $('#vista').querySelectorAll('[data-c]').forEach(b => b.onclick = () => { f.ciclo = b.dataset.c; re(); });
   const q = $('#q'); q.oninput = () => { f.q = q.value; clearTimeout(q._t); q._t = setTimeout(() => { re(); const n = $('#q'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 250); };
@@ -810,13 +822,13 @@ function enlazarLista(cual){
 /* ----- Contactos ----- */
 function vContactos(){
   const f = est.con, q = f.q.toLowerCase().trim();
-  const l = deTipo('contacto').filter(r => !esSocio(r) && (!f.estado || r.datos.estado === f.estado) && (!f.prior || r.datos.prioridad === f.prior) && (!q || JSON.stringify(r.datos).toLowerCase().includes(q)))
+  const l = deTipo('contacto').filter(r => esDirecto(r) && (!f.estado || r.datos.estado === f.estado) && (!f.prior || r.datos.prioridad === f.prior) && (!q || JSON.stringify(r.datos).toLowerCase().includes(q)))
     .sort((a,b) => ESTADOS_C.indexOf(b.datos.estado) - ESTADOS_C.indexOf(a.datos.estado) || ordPr(a.datos.prioridad) - ordPr(b.datos.prioridad) || a.datos.nombre.localeCompare(b.datos.nombre));
   $('#vista').innerHTML = `
     <div class="fila"><h2 class="t esp">Contactos directos</h2>
       <div class="vista"><button data-vv="tabla" class="${f.vista==='tabla'?'on':''}">Tabla</button><button data-vv="embudo" class="${f.vista==='embudo'?'on':''}">Embudo</button></div></div>
     <p class="sub">Amigos y red de Luis Carlos: a quién ya contactamos, con quién hay conversación y la siguiente reunión.</p>
-    <div class="filtros">${['',...ESTADOS_C].map(s => `<button class="pill ${f.estado===s?'on':''}" data-es="${esc(s)}">${s||'Todos'}<em>${s?deTipo('contacto').filter(r=>!esSocio(r)&&r.datos.estado===s).length:deTipo('contacto').filter(r=>!esSocio(r)).length}</em></button>`).join('')}</div>
+    <div class="filtros">${['',...ESTADOS_C].map(s => `<button class="pill ${f.estado===s?'on':''}" data-es="${esc(s)}">${s||'Todos'}<em>${s?deTipo('contacto').filter(r=>esDirecto(r)&&r.datos.estado===s).length:deTipo('contacto').filter(r=>esDirecto(r)).length}</em></button>`).join('')}</div>
     <div class="fila" style="margin-bottom:14px"><input class="in busca" id="q" placeholder="Buscar nombre, empresa, referente…" value="${esc(f.q)}">
       <select class="in" id="fp"><option value="">Toda prioridad</option>${PRIOR.map(p=>`<option ${f.prior===p?'selected':''}>${p}</option>`).join('')}</select><span class="esp"></span><b>${l.length}</b>&nbsp;contactos</div>
     <div id="cuerpo"></div>`;
@@ -847,6 +859,41 @@ function vSocios(){
       <td data-l="Rol">${esc(d.rol||'')}</td><td data-l="Referente">${esc(d.referente||'')}</td><td class="np" data-l="Próximo paso">${esc(d.proximo_paso||'')}</td><td data-l="Fecha">${p?fDia(p.datos.fecha):d.proxima_fecha?fDia(d.proxima_fecha):''}</td></tr>`; }).join('')}</tbody></table></div>`);
   $('#vista').querySelectorAll('[data-es]').forEach(b => b.onclick = () => { f.estado = b.dataset.es; vSocios(); });
   enlazarLista('soc');
+}
+
+/* ----- Invitados a clase (expertos que propone el equipo) ----- */
+function vInvitados(){
+  const f = est.inv, q = sinTildes(f.q).trim(), base = deTipo('contacto').filter(esInvitado);
+  const l = base.filter(r => (!f.estado || r.datos.estado === f.estado) && (!q || sinTildes(JSON.stringify(r.datos)).includes(q)))
+    .sort((a,b) => (a.datos.fecha_clase||'9').localeCompare(b.datos.fecha_clase||'9') || ESTADOS_I.indexOf(a.datos.estado) - ESTADOS_I.indexOf(b.datos.estado) || a.datos.nombre.localeCompare(b.datos.nombre));
+  const b0 = f.borrador || {};
+  $('#vista').innerHTML = `
+    <div class="fila"><h2 class="t esp">Invitados a clase</h2>
+      <div class="vista"><button data-vv="tabla" class="${f.vista==='tabla'?'on':''}">Tabla</button><button data-vv="embudo" class="${f.vista==='embudo'?'on':''}">Embudo</button></div></div>
+    <p class="sub">¿A quién te gustaría llevar a una clase? Cada invitado habla 10 minutos de su tema y luego se queda participando en la clase.</p>
+    <form class="panel prop" id="fProp" autocomplete="off">
+      <div><label class="l" for="iNom">¿A quién propones?</label><input class="in" id="iNom" placeholder="Nombre y apellido" value="${esc(b0.nombre)}"></div>
+      <div><label class="l" for="iTema">¿De qué hablaría?</label><input class="in" id="iTema" placeholder="Tema o experiencia (opcional)" value="${esc(b0.tema)}"></div>
+      <div><label class="l" for="iQuien">¿Quién lo propone?</label><input class="in" id="iQuien" value="${esc(b0.quien ?? quienSoy().nombre)}"></div>
+      <button class="btn p" id="iAdd" type="submit">Proponer</button></form>
+    <div class="filtros">${['',...ESTADOS_I].map(s => `<button class="pill ${f.estado===s?'on':''}" data-es="${esc(s)}">${s||'Todos'}<em>${s?base.filter(r=>r.datos.estado===s).length:base.length}</em></button>`).join('')}</div>
+    <div class="fila" style="margin-bottom:14px"><input class="in busca" id="q" placeholder="Buscar nombre, tema, quién lo propone…" value="${esc(f.q)}"><span class="esp"></span><b>${l.length}</b>&nbsp;${l.length === 1 ? 'invitado' : 'invitados'}</div>
+    <div id="cuerpo"></div>`;
+  $('#cuerpo').innerHTML = f.vista === 'embudo' ? kanban(l, ESTADOS_I, 'estado', d => `<b>${esc(d.nombre)}</b><p>${esc(d.tema||d.perfil||'')}</p>${d.fecha_clase?`<div class="fila"><span class="chip">📅 ${fDia(d.fecha_clase)}</span></div>`:''}`) :
+    (!l.length ? `<div class="panel vacio">${base.length ? 'No hay invitados con esos filtros.' : 'Todavía no hay invitados. Propón el primero arriba.'}</div>` : `<div class="tabwrap"><table class="tabla"><thead><tr><th>Invitado</th><th>Estado</th><th>Tema</th><th>Lo propone</th><th>Lo contacta</th><th>Clase</th></tr></thead><tbody>${l.map(r => { const d = r.datos; return `
+      <tr data-id="${r.id}"><td><b>${esc(d.nombre)}</b><br><span style="color:var(--ink3);font-size:13px">${esc(d.perfil||'')}</span></td><td data-l="Estado">${chip(d.estado)}</td>
+      <td class="np" data-l="Tema">${esc(d.tema||'')}</td><td data-l="Lo propone">${esc(d.propuesto_por||'')}</td><td data-l="Lo contacta">${esc(d.responsable||'')}</td><td data-l="Clase">${d.fecha_clase?fDia(d.fecha_clase):''}</td></tr>`; }).join('')}</tbody></table></div>`);
+  const lee = () => ({ nombre: $('#iNom').value, tema: $('#iTema').value, quien: $('#iQuien').value });
+  $('#fProp').oninput = () => { f.borrador = lee(); }; // la página se repinta cada minuto: no se pierde lo escrito
+  $('#fProp').onsubmit = async e => { e.preventDefault(); const b = lee(), nombre = b.nombre.trim();
+    if (!nombre) return toast('Escribe a quién propones');
+    const ya = base.find(r => sinTildes(r.datos.nombre).trim() === sinTildes(nombre));
+    if (ya) { toast(`${ya.datos.nombre} ya está en la lista`); return abrir(ya.id); }
+    $('#iAdd').disabled = true;
+    try { await guardar({ id: nid('i'), tipo:'contacto', datos:{ grupo:'invitado', estado:'Propuesto', nombre, tema: b.tema.trim(), propuesto_por: b.quien.trim(), responsable:'' } });
+      f.borrador = null; f.estado = ''; f.q = ''; toast('Invitado propuesto'); vInvitados(); } catch { $('#iAdd').disabled = false; } };
+  $('#vista').querySelectorAll('[data-es]').forEach(b => b.onclick = () => { f.estado = b.dataset.es; vInvitados(); });
+  enlazarLista('inv');
 }
 
 /* ----- Agenda ----- */
@@ -883,7 +930,7 @@ function vAjustes(){
     ${admin ? `<h3 style="margin-top:22px">👥 Personas con acceso</h3><div id="uLista" class="vacio">Cargando…</div>
       <p style="color:var(--ink3);font-size:13px;margin-top:12px">Para dar acceso a alguien, escríbele a Daniel con el nombre y el correo de Google de la persona.</p>` : ''}</div>
   <div class="panel"><h3>📥 Copia de los datos</h3><p style="color:var(--ink2)">Descarga un CSV para abrir en Excel o Google Sheets.</p>
-    <div class="fila"><button class="btn" id="xE">Empresas (CSV)</button><button class="btn" id="xC">Contactos (CSV)</button><button class="btn" id="xA">Agenda (CSV)</button></div>
+    <div class="fila"><button class="btn" id="xE">Empresas (CSV)</button><button class="btn" id="xC">Contactos (CSV)</button><button class="btn" id="xI">Invitados (CSV)</button><button class="btn" id="xA">Agenda (CSV)</button></div>
     <h3 style="margin-top:22px">🚪 Sesión</h3><button class="btn r" id="bSalir">Cerrar sesión en este dispositivo</button>
     <p style="color:var(--ink3);font-size:13px;margin-top:16px">${regs.length} registros en la base. Se actualiza solo cada minuto.</p></div></div>`;
   $('#bSalir').onclick = salir;
@@ -892,7 +939,8 @@ function vAjustes(){
     rpc('acrm_usuarios').then(pintaU).catch(() => { $('#uLista').textContent = 'No se pudo cargar la lista.'; });
   }
   $('#xE').onclick = () => csv('empresas', deTipo('empresa').map(r => ({...r, datos:{...r.datos, estado:r.datos.ciclo, formatos:(r.datos.formatos||[]).map(x => x==='Otro'&&r.datos.formato_otro?r.datos.formato_otro:x).join(', ')}})), ['nombre','etapa','prioridad','estado','responsable','industria','contactos','formatos','producto','descripcion','proximo_paso','proxima_fecha','propuesta_estado',...HITOS.map(h => h[0]),'faltantes','historial','notas']);
-  $('#xC').onclick = () => csv('contactos', deTipo('contacto'), ['nombre','estado','prioridad','perfil','referente','canal','telefono','correo','enfoque','proximo_paso','proxima_fecha','notas']);
+  $('#xC').onclick = () => csv('contactos', deTipo('contacto').filter(r => !esInvitado(r)), ['nombre','estado','prioridad','perfil','referente','canal','telefono','correo','enfoque','proximo_paso','proxima_fecha','notas']);
+  $('#xI').onclick = () => csv('invitados', deTipo('contacto').filter(esInvitado), ['nombre','estado','tema','perfil','propuesto_por','responsable','fecha_clase','telefono','correo','linkedin','notas']);
   $('#xA').onclick = () => csv('agenda', deTipo('actividad').map(a => ({...a, datos:{...a.datos, relacionado: a.datos.ref?nombreRef(a.datos.ref):''}})), ['fecha','hora','tipo','titulo','relacionado','lugar','hecho','notas']);
 }
 function csv(n, l, cols){
@@ -911,13 +959,22 @@ function campo(k, t, v, tipo, ops, w){
 function abrir(id, nuevoTipo){
   let r = id ? porId(id) : null;
   if (!r && nuevoTipo === 'socio') r = { id: nid('s'), tipo: 'contacto', datos: { grupo:'socio', estado:'Por contactar', prioridad:'Media', responsable:'' }, nuevo:true };
+  if (!r && nuevoTipo === 'invitado') r = { id: nid('i'), tipo: 'contacto', datos: { grupo:'invitado', estado:'Propuesto', propuesto_por: quienSoy().nombre, responsable:'' }, nuevo:true };
   if (!r) r = { id: nid(nuevoTipo === 'contacto' ? 'c' : 'e'), tipo: nuevoTipo, datos: nuevoTipo === 'contacto' ? { estado:'Por contactar', prioridad:'Media', responsable:'' } : { etapa:'Lead', prioridad:'Media', ciclo:'Compra', responsable:'', responsables:[] }, nuevo:true };
   fichaId = r.id; const d = r.datos, emp = r.tipo === 'empresa';
   const fmts = Array.isArray(d.formatos) ? d.formatos : [];
   const ofrece = [d.descripcion, d.producto && !(d.descripcion||'').includes(d.producto) ? d.producto : ''].filter(Boolean).join('\n');
   const notas = [d.notas, d.historial ? 'Historial:\n' + d.historial : ''].filter(Boolean).join('\n\n');
   const soc = !emp && d.grupo === 'socio';
-  const campos = soc ? [
+  const inv = !emp && d.grupo === 'invitado';
+  const campos = inv ? [
+    campo('nombre','Nombre',d.nombre,'text',null,'w'),
+    campo('estado','Estado',d.estado,'sel',ESTADOS_I), campo('fecha_clase','Fecha de la clase',d.fecha_clase,'date'),
+    campo('perfil','A qué se dedica (cargo / empresa)',d.perfil,'text',null,'w'), campo('tema','De qué hablaría (10 minutos)',d.tema,'area'),
+    campo('propuesto_por','Quién lo propone',d.propuesto_por), campo('responsable','Quién lo contacta',d.responsable),
+    campo('telefono','Teléfono',d.telefono,'tel'), campo('correo','Correo',d.correo,'email'), campo('linkedin','LinkedIn',d.linkedin,'url','','w'),
+    campo('notas','Notas',d.notas,'area')
+  ] : soc ? [
     campo('nombre','Nombre',d.nombre,'text',null,'w'),
     campo('estado','Estado',d.estado,'sel',ESTADOS_S.includes(d.estado)||!d.estado?ESTADOS_S:[...ESTADOS_S,d.estado]), campo('prioridad','Prioridad',d.prioridad,'sel',PRIOR),
     campo('rol','Rol que cubriría en Achievers',d.rol,'text',null,'w'), campo('perfil','A qué se dedica hoy (cargo / empresa)',d.perfil,'text',null,'w'),
@@ -954,7 +1011,7 @@ function abrir(id, nuevoTipo){
   ];
   const acts = r.nuevo ? [] : actsDe(r.id);
   const f = $('#ficha');
-  f.innerHTML = `<div class="cab"><h3>${esc(d.nombre || (emp ? 'Nueva empresa' : soc ? 'Nuevo posible integrante' : 'Nuevo contacto'))}</h3>${emp?chip(d.etapa):chip(d.estado)}<button class="btn" id="cerrar" aria-label="Cerrar">✕</button></div>
+  f.innerHTML = `<div class="cab"><h3>${esc(d.nombre || (emp ? 'Nueva empresa' : inv ? 'Nuevo invitado' : soc ? 'Nuevo posible integrante' : 'Nuevo contacto'))}</h3>${emp?chip(d.etapa):chip(d.estado)}<button class="btn" id="cerrar" aria-label="Cerrar">✕</button></div>
    <div class="cuerpo"><div class="form">${campos.join('')}</div>
    ${r.nuevo ? '' : `<div class="sec">🗓️ Reuniones, tareas y notas</div>
    <div class="nueva"><div class="form">${campo('n_tipo','Tipo','Reunión','sel',TIPOS)}${campo('n_fecha','Fecha',hoyISO(),'date')}${campo('n_hora','Hora','', 'time')}
@@ -1140,6 +1197,7 @@ $('#bSubir').onclick = abrirSubir;
 $('#fab').onclick = () => {
   if (vistaAct === 'contactos') abrir(null, 'contacto');
   else if (vistaAct === 'socios') abrir(null, 'socio');
+  else if (vistaAct === 'invitados') abrir(null, 'invitado');
   else if (vistaAct === 'agenda' || vistaAct === 'inicio') abrirAct(null, true);
   else abrir(null, 'empresa');
 };
